@@ -125,6 +125,8 @@ The streamable-HTTP endpoint is available at `http://<host>:8080/mcp`. A health 
 
 #### Configure Claude Desktop with HTTP proxy
 
+Requests to the MCP endpoints must have an `Authorization` header (e.g. `ApiKey <key>`), which is forwarded to Elasticsearch. Requests without it are rejected with `401`. To let them use the server's own credentials instead, set `MCP_ALLOW_ANONYMOUS=true` (or pass `--allow-anonymous`): anyone who can reach the server can then read the data those credentials give access to.
+
 If you're using Claude Desktop (free edition) which only supports the stdio protocol, use `mcp-proxy` to bridge stdio to streamable-HTTP:
 
 1. Install `mcp-proxy`:

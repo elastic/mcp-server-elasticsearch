@@ -77,11 +77,15 @@ pub async fn run_http(cmd: HttpCommand, container_mode: bool) -> anyhow::Result<
             keep_alive: None,
             stateful_mode: false,
             session_manager: Arc::new(NeverSessionManager::default()),
+            require_auth: !cmd.allow_anonymous,
         },
     )
     .await?;
 
     tracing::info!("Starting http server at address {}", address);
+    if cmd.allow_anonymous {
+        tracing::warn!("Anonymous access enabled: requests without an Authorization header use the server's Elasticsearch credentials");
+    }
 
     tokio::signal::ctrl_c().await?;
     ct.cancel();
