@@ -54,6 +54,11 @@ pub struct HttpCommand {
     /// Also start an SSE server on '/sse'
     #[clap(long)]
     pub sse: bool,
+
+    /// Accept MCP requests without an `Authorization` header. They will use the server's own
+    /// Elasticsearch credentials, so anyone who can reach the server can read that data.
+    #[clap(long, env = "MCP_ALLOW_ANONYMOUS")]
+    pub allow_anonymous: bool,
 }
 
 /// Start an stdio server

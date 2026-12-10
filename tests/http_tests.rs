@@ -20,8 +20,8 @@ use axum::Router;
 use axum::extract::Path;
 use elasticsearch_core_mcp_server::cli;
 use futures_util::StreamExt;
-use http::HeaderMap;
 use http::header::{ACCEPT, CONTENT_TYPE};
+use http::{HeaderMap, HeaderValue};
 use reqwest::Client;
 use rmcp::model::ToolAnnotations;
 use serde::Deserialize;
@@ -41,6 +41,7 @@ async fn http_tool_list() -> anyhow::Result<()> {
             config: None,
             address: Some(addr),
             sse: false,
+            allow_anonymous: false,
         }),
     };
 
@@ -61,6 +62,7 @@ async fn http_tool_list() -> anyhow::Result<()> {
         .post(url)
         .header(CONTENT_TYPE, "application/json")
         .header(ACCEPT, "application/json, text/event-stream")
+        .header("Authorization", "ApiKey some-key")
         .json(&body)
         .send()
         .await?
@@ -122,6 +124,7 @@ async fn end_to_end() -> anyhow::Result<()> {
             config: None,
             address: Some(addr),
             sse: false,
+            allow_anonymous: false,
         }),
     };
 
@@ -161,6 +164,63 @@ async fn end_to_end() -> anyhow::Result<()> {
     );
 
     Ok(())
+}
+
+/// Requests without a usable `Authorization` header must not run with the server's own credentials
+#[tokio::test]
+async fn http_rejects_anonymous() -> anyhow::Result<()> {
+    let addr = start_http(false).await?;
+    let base = format!("http://127.0.0.1:{}", addr.port());
+    let client = Client::builder().build()?;
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let requests = [
+        client.post(format!("{base}/mcp")).json(&list),
+        // Not valid UTF-8: the ES client provider would ignore it and use the server's credentials
+        client
+            .post(format!("{base}/mcp"))
+            .json(&list)
+            .header("Authorization", HeaderValue::from_bytes(b"ApiKey \xff")?),
+        client.get(format!("{base}/mcp/sse")),
+        client.post(format!("{base}/mcp/sse/message?sessionId=x")).json(&list),
+    ];
+    for (i, request) in requests.into_iter().enumerate() {
+        let response = request
+            .header(ACCEPT, "application/json, text/event-stream")
+            .send()
+            .await?;
+        assert_eq!(response.status(), http::StatusCode::UNAUTHORIZED, "request {i}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn http_allow_anonymous() -> anyhow::Result<()> {
+    let addr = start_http(true).await?;
+    let response = Client::builder()
+        .build()?
+        .post(format!("http://127.0.0.1:{}/mcp", addr.port()))
+        .header(ACCEPT, "application/json, text/event-stream")
+        .json(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
+        .send()
+        .await?;
+    assert_eq!(response.status(), http::StatusCode::OK);
+    Ok(())
+}
+
+async fn start_http(allow_anonymous: bool) -> anyhow::Result<SocketAddr> {
+    let addr = find_address()?;
+    let cli = cli::Cli {
+        container_mode: false,
+        command: cli::Command::Http(cli::HttpCommand {
+            config: None,
+            address: Some(addr),
+            sse: false,
+            allow_anonymous,
+        }),
+    };
+    tokio::spawn(async move { cli.run().await });
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    Ok(addr)
 }
 
 const LOCALHOST_0: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
