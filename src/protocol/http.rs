@@ -19,7 +19,10 @@
 
 use crate::utils::rmcp_ext::ServerProvider;
 use axum::Router;
-use axum::http::StatusCode;
+use axum::extract::Request;
+use axum::http::{StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use rmcp::transport::sse_server::SseServerConfig;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -48,6 +51,9 @@ pub struct HttpServerConfig<M: SessionManager = LocalSessionManager> {
 
     /// Streamable http server option
     pub session_manager: Arc<M>,
+
+    /// Reject MCP requests that have no `Authorization` header
+    pub require_auth: bool,
 }
 
 /// An HTTP MCP server that supports both SSE and streamable HTTP.
@@ -106,12 +112,16 @@ impl HttpProtocol {
                 .route("/live", get(async || "Alive\n"))
         };
 
+        let mut mcp_router = Router::new().nest("/sse", sse_router).merge(sh_router);
+        if config.require_auth {
+            mcp_router = mcp_router.layer(middleware::from_fn(require_auth));
+        }
+
         // Put all things together
         let main_router = Router::new()
             .route("/", get(hello))
             .route("/ping", get(async || (StatusCode::OK, "Ready\n")))
-            .nest("/mcp/sse", sse_router)
-            .nest("/mcp", sh_router)
+            .nest("/mcp", mcp_router)
             .nest("/_health", health_router)
             .with_state(());
 
@@ -134,6 +144,20 @@ impl HttpProtocol {
         );
 
         Ok(ct)
+    }
+}
+
+/// Reject requests without a valid string `Authorization` header: `EsClientProvider` would run them
+/// with the server's own Elasticsearch credentials, exposing data to anyone who can reach the server.
+async fn require_auth(req: Request, next: Next) -> Response {
+    if req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .is_some_and(|h| h.to_str().is_ok())
+    {
+        next.run(req).await
+    } else {
+        (StatusCode::UNAUTHORIZED, "Missing or invalid Authorization header\n").into_response()
     }
 }
 
