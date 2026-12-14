@@ -3,7 +3,7 @@
 steps:
   - label: "Triggering pipelines"
     plugins:
-      monorepo-diff#v1.4.0:
+      monorepo-diff#v1.13.0:
         diff: ".buildkite/diff ${BUILDKITE_COMMIT}"
         wait: true
         watch:
