@@ -71,7 +71,7 @@ jobs:
           echo '[target.aarch64-unknown-linux-gnu]' >> checkout-tag/.cargo/config
           echo 'linker = "aarch64-linux-gnu-gcc"' >> checkout-tag/.cargo/config
       - name: Build binary
-        uses: houseabsolute/actions-rust-cross@9a1618ffb70e8374ab5f48fcccea3ebeacf57971 # v1.0.5
+        uses: houseabsolute/actions-rust-cross@21b0f18dc621b25bfae556ff2791fca4173121e8 # v1.0.8
         with:
           command: build
           target: ${{ matrix.target.target }}
