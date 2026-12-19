@@ -22,7 +22,7 @@ RUN cargo build --release
 
 #--------------------------------------------------------------------------------------------------
 
-FROM debian:stable-slim
+FROM debian:stable-slim@sha256:cca278b81870b7181a348383880667206bd348c46de2d4aca3db9eb0ca94f873
 
 RUN <<EOF
     apt-get clean
