@@ -78,7 +78,7 @@ jobs:
           args: "--locked --release"
           working-directory: ${{ github.workspace }}/checkout-tag
       - name: Upload binaries to release
-        uses: svenstaro/upload-release-action@v2
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
         with:
           tag: ${{ steps.version-tag.outputs.ref }}
           file: checkout-tag/target/${{ matrix.target.target }}/release/elasticsearch-core-mcp-server${{ matrix.target.ext }}
